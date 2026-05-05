@@ -1,0 +1,14 @@
+.claude/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Build artifacts / scratch (raw shapefile + scratch txt files)
+node_modules/
+package.json
+package-lock.json
+RoadCenterlines.zip
+centerlines_extract/
+verona_53593_*.txt
+very-plausible-pairs.txt

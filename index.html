@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real or Fake Street?</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #2d5a3d 0%, #4a7c5a 100%);
+    color: #fff;
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 40px 20px 0;
+  }
+  .container {
+    position: relative;
+    background: rgba(255,255,255,0.10);
+    backdrop-filter: blur(10px);
+    border-radius: 20px;
+    padding: 30px;
+    max-width: 520px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  .help-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.18);
+    color: white;
+    font-size: 0.95em;
+    font-weight: 700;
+    line-height: 1;
+    flex: none;
+    border: 1px solid rgba(255,255,255,0.35);
+  }
+  .help-btn:hover { background: rgba(255,255,255,0.28); }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+  .modal-card {
+    background: #2d5a3d;
+    color: #fff;
+    border-radius: 16px;
+    padding: 24px 24px 20px;
+    max-width: 460px;
+    width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    position: relative;
+  }
+  .modal-card h2 { margin: 0 0 12px; font-size: 1.2em; }
+  .modal-card p { margin: 0 0 10px; line-height: 1.45; font-size: 0.95em; opacity: 0.95; }
+  .modal-card p:last-of-type { margin-bottom: 0; }
+  .modal-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    color: white;
+    font-size: 1.05em;
+    font-weight: 700;
+    line-height: 1;
+    flex: none;
+    border: none;
+  }
+  .modal-close:hover { background: rgba(255,255,255,0.28); }
+  h1 { text-align: center; margin: 0 0 8px; font-size: 1.5em; }
+  .subtitle { text-align: center; opacity: 0.85; margin: 0 0 22px; font-size: 0.92em; }
+  .progress {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 22px;
+  }
+  .progress-box {
+    flex: 1;
+    aspect-ratio: 1 / 1;
+    border: 2px solid rgba(255,255,255,0.45);
+    border-radius: 6px;
+    background: rgba(0,0,0,0.20);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    line-height: 1;
+    transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  }
+  .progress-box.correct { background: #43a047; border-color: #43a047; cursor: pointer; }
+  .progress-box.wrong   { background: #e53935; border-color: #e53935; cursor: pointer; }
+  .progress-box.viewing { outline: 3px solid white; outline-offset: 2px; }
+  .pb-truth { font-size: 1.1em; font-weight: 700; }
+  .pb-mark  { font-size: 0.6em; font-weight: 700; opacity: 0.9; margin-top: 1px; }
+  .street-card {
+    background: #fff;
+    color: #2d5a3d;
+    border-radius: 15px;
+    text-align: center;
+    margin-bottom: 22px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    height: 130px;
+    position: relative;
+    border: 3px solid transparent;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .street-card.correct { background: #c8e6c9; color: #1b5e20; border-color: #43a047; }
+  .street-card.wrong   { background: #ffcdd2; color: #b71c1c; border-color: #e53935; }
+  .street-name {
+    position: absolute;
+    top: 50%;
+    left: 20px;
+    right: 20px;
+    transform: translateY(-50%);
+    font-size: 2em;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .verdict {
+    position: absolute;
+    top: calc(50% + 30px);
+    left: 20px;
+    right: 20px;
+    font-size: 1.05em;
+    font-weight: 600;
+  }
+  .button-row { display: flex; gap: 12px; }
+  button {
+    flex: 1;
+    padding: 16px;
+    font-size: 1.05em;
+    font-weight: 600;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.1s;
+    color: white;
+    font-family: inherit;
+  }
+  button:hover { transform: translateY(-1px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+  button:active { transform: translateY(0); }
+  .real-btn { background: #43a047; }
+  .fake-btn { background: #e53935; }
+  .next-btn { background: #1e88e5; width: 100%; padding: 16px; font-size: 1.05em; }
+  .play-again-btn { background: #fb8c00; width: 100%; padding: 18px; font-size: 1.1em; margin-top: 8px; }
+  .start-btn { background: #fb8c00; width: 100%; padding: 18px; font-size: 1.1em; margin-top: 8px; }
+  .end-screen, .start-screen { text-align: center; }
+  .end-screen h2, .start-screen h2 { margin: 0 0 10px; }
+  .end-screen .final-score { font-size: 2.8em; font-weight: 700; margin: 15px 0; }
+  .end-screen p { opacity: 0.95; margin-bottom: 20px; line-height: 1.4; }
+  .session-totals { font-size: 0.85em; opacity: 0.75; margin-top: 18px; }
+
+  .mode-label { text-align: left; font-size: 0.95em; margin: 18px 0 8px; opacity: 0.9; }
+  .mode-pills { display: flex; gap: 10px; margin-bottom: 6px; }
+  .mode-pill {
+    flex: 1;
+    padding: 14px 12px;
+    background: #1f4530;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    color: white;
+    cursor: pointer;
+    font-size: 1em;
+    font-weight: 600;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .mode-pill:hover { background: #2a5840; }
+  .mode-pill.active {
+    border-color: white;
+  }
+  .hidden { display: none !important; }
+
+  #map {
+    height: 240px;
+    border-radius: 12px;
+    margin-top: 22px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    overflow: hidden;
+  }
+  .leaflet-container { background: #aadaff; }
+
+  .attribution {
+    margin-top: 24px;
+    max-width: 520px;
+    width: 100%;
+    text-align: center;
+    font-size: 0.75em;
+    opacity: 0.65;
+    line-height: 1.4;
+  }
+  .attribution a { color: inherit; text-decoration: underline; }
+  .attribution a:hover { opacity: 0.85; }
+</style>
+</head>
+<body>
+<div class="container">
+  <button type="button" class="help-btn" aria-label="About this game" onclick="openAbout()">?</button>
+  <h1>Real or Fake?</h1>
+  <p class="subtitle" id="subtitle">Is this an actual street in Verona, WI?</p>
+  <div class="progress hidden" id="progress"></div>
+
+  <!-- START SCREEN -->
+  <div id="start-screen" class="start-screen">
+    <div class="mode-label">Choose difficulty:</div>
+    <div class="mode-pills" id="start-pills">
+      <button type="button" class="mode-pill active" data-mode="hard">Normal</button>
+      <button type="button" class="mode-pill" data-mode="easy">Easier</button>
+    </div>
+    <button class="start-btn" onclick="startGame()">Start Round</button>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="game-screen" class="hidden">
+    <div class="street-card" id="street-card">
+      <div class="street-name" id="street-name">&mdash;</div>
+      <div class="verdict hidden" id="verdict"></div>
+    </div>
+    <div class="button-row" id="answer-buttons">
+      <button class="real-btn" onclick="answer(true)">Real</button>
+      <button class="fake-btn" onclick="answer(false)">Fake</button>
+    </div>
+    <button class="next-btn hidden" id="next-btn" onclick="nextQuestion()">Next &rarr;</button>
+    <button class="next-btn hidden" id="resume-btn" onclick="resumeQuestion()">Resume &rarr;</button>
+    <div id="map" class="hidden"></div>
+  </div>
+
+  <!-- END SCREEN -->
+  <div id="end-screen" class="end-screen hidden">
+    <h2>Score:</h2>
+    <div class="final-score"><span id="final-score">0</span>/<span id="final-total">10</span></div>
+    <div class="mode-label">Difficulty for next round:</div>
+    <div class="mode-pills" id="end-pills">
+      <button type="button" class="mode-pill" data-mode="hard">Normal</button>
+      <button type="button" class="mode-pill" data-mode="easy">Easier</button>
+    </div>
+    <button class="play-again-btn" onclick="playAgain()">Play Another Round</button>
+    <div class="session-totals" id="session-totals"></div>
+  </div>
+</div>
+
+<footer class="attribution">
+  <div>Real street names sourced from <a href="https://gis-countyofdane.opendata.arcgis.com/pages/transportation" target="_blank" rel="noopener">gis-countyofdane.opendata.arcgis.com/pages/transportation</a></div>
+  <div>Created by Claire Kerper</div>
+</footer>
+
+<div id="about-modal" class="modal-backdrop hidden" onclick="if(event.target===this)closeAbout()">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="about-title">
+    <button type="button" class="modal-close" aria-label="Close" onclick="closeAbout()">&times;</button>
+    <h2 id="about-title">Details</h2>
+	<p>Data set includes 126 real streets within ZIP Code 53593.</p>
+	<p>Fake streets are made by shuffling real street name components (74 adjectives × 72 nouns × 14 types).</p>
+	<p>Normal mode: uses a list of about 20,000 plausible fakes.</p>
+    <p>Easier mode: uses all possible combinations that do not share multiple components with any real street.</p>
+  </div>
+</div>
+
+<script>
+const REAL_DATA = [
+  ["Amber","Nest","Road"],["Ancient","Oak","Lane"],["Arbor","Mist","Pass"],
+  ["Autumn","Hill","Drive"],["Birch","Blossom","Road"],["Black","Cherry","Court"],
+  ["Black","River","Road"],["Blooming","Leaf","Way"],["Blossom","Bank","Pass"],
+  ["Blue","Cedar","Drive"],["Blue","Crane","Run"],["Blue","Glacier","Road"],
+  ["Blue","Harvest","Lane"],["Blue","Ice","Pass"],["Blue","Indigo","Street"],
+  ["Blue","Moon","Drive"],["Boulder","Hill","Court"],["Briar","Haven","Drive"],
+  ["Cherry","Bark","Road"],["Cherry","Blossom","Drive"],["Cherry","Wood","Lane"],
+  ["Clear","Pond","Way"],["Clear","Rise","Boulevard"],["Cozy","Nest","Drive"],
+  ["Crimson","Leaf","Lane"],["Cross","Oak","Drive"],["Early","Twilight","Way"],
+  ["Emerald","Elm","Road"],["Evening","Sun","Way"],["Fallen","Oak","Drive"],
+  ["Fawn","Meadow","Lane"],["Feather","Edge","Drive"],["Feather","Sound","Drive"],
+  ["Gentle","Feather","Road"],["Gilded","Cider","Boulevard"],["Golden","Eagle","Drive"],
+  ["Golden","Hue","Boulevard"],["Grassy","Hollow","Drive"],["Green","Meadow","Drive"],
+  ["Harvest","Glen","Drive"],["Harvest","Moon","Lane"],["Harvest","Moon","Trail"],
+  ["Hazy","Sky","Parkway"],["Hidden","Fawn","Trail"],["Hidden","Hill","Drive"],
+  ["Hidden","River","Road"],["Hidden","Savannah","Court"],["Hidden","Valley","Road"],
+  ["Hollow","Aspen","Lane"],["Honey","Elm","Lane"],["Honey","Harvest","Lane"],
+  ["Ivory","Dove","Trail"],["Little","Dove","Trail"],["Lone","Oak","Lane"],
+  ["Lone","Pine","Way"],["Long","Timber","Way"],["Lost","Cove","Court"],
+  ["Lost","Deer","Run"],["Lost","Pine","Trail"],["Magic","Meadow","Court"],
+  ["Maple","Grove","Drive"],["Maple","Leaf","Way"],["Merry","Blossom","Lane"],
+  ["Morning","Cove","Circle"],["Mystic","Cove","Court"],["Noble","Oak","Run"],
+  ["Old","Orchard","Trail"],["Old","Timber","Pass"],["Pine","Hill","Drive"],
+  ["Pine","Hollow","Place"],["Pine","Lawn","Parkway"],["Pine","Row","Road"],
+  ["Purple","Iris","Trail"],["Quaking","Aspen","Road"],["Quiet","Leaf","Drive"],
+  ["Quiet","Pond","Drive"],["Red","Forest","Lane"],["Red","Pine","Drive"],
+  ["Red","Stone","Lane"],["Red","Tail","Drive"],["Rolling","Meadow","Road"],
+  ["Roman","Mist","Way"],["Rustic","Pine","Road"],["Rustic","Point","Lane"],
+  ["Rustic","Rise","Way"],["Rustling","Birch","Court"],["Rustling","Birch","Road"],
+  ["Sandy","Ridge","Court"],["Scenic","Ridge","Drive"],["Shadow","Wood","Drive"],
+  ["Shady","Bend","Road"],["Shady","Birch","Trail"],["Shady","Hill","Drive"],
+  ["Shady","Oak","Lane"],["Shady","Point","Drive"],["Silent","Wind","Road"],
+  ["Silver","Maple","Drive"],["Sleepy","Pine","Ridge"],["Sleepy","Pond","Way"],
+  ["Soaring","Sky","Run"],["Spring","Garden","Street"],["Spring","Rose","Circle"],
+  ["Spring","Rose","Road"],["Stone","Arbor","Trail"],["Stone","Ridge","Court"],
+  ["Summer","Rain","Pass"],["Summer","Willow","Lane"],["Sunny","Spring","Drive"],
+  ["Superior","Oak","Drive"],["Sweet","Autumn","Drive"],["Sweet","Willow","Pass"],
+  ["Tawny","Acorn","Drive"],["Turning","Oak","Lane"],["Velvet","Willow","Road"],
+  ["White","Cedar","Drive"],["White","Crossing","Road"],["White","Fox","Lane"],
+  ["White","Sky","Pass"],["Wild","Cranberry","Way"],["Wild","Prairie","Trail"],
+  ["Wild","Willow","Way"],["Windy","Oak","Lane"],["Windy","Peak","Road"],
+  ["Windy","Willow","Road"],["Winter","Basil","Drive"],["Winter","Frost","Place"]
+];
+
+const HARD_FAKE_PAIRS = [
+  // Amber (35)
+  ["Amber","Acorn"],["Amber","Aspen"],["Amber","Autumn"],["Amber","Birch"],["Amber","Cedar"],
+  ["Amber","Cherry"],["Amber","Cider"],["Amber","Cove"],["Amber","Dove"],["Amber","Elm"],
+  ["Amber","Fawn"],["Amber","Forest"],["Amber","Fox"],["Amber","Glen"],["Amber","Grove"],
+  ["Amber","Harvest"],["Amber","Haven"],["Amber","Hill"],["Amber","Hollow"],["Amber","Hue"],
+  ["Amber","Leaf"],["Amber","Maple"],["Amber","Meadow"],["Amber","Moon"],["Amber","Oak"],
+  ["Amber","Orchard"],["Amber","Pine"],["Amber","Pond"],["Amber","Ridge"],["Amber","Spring"],
+  ["Amber","Sun"],["Amber","Twilight"],["Amber","Valley"],["Amber","Willow"],["Amber","Wood"],
+  // Ancient (33)
+  ["Ancient","Arbor"],["Ancient","Aspen"],["Ancient","Autumn"],["Ancient","Bark"],["Ancient","Birch"],
+  ["Ancient","Cedar"],["Ancient","Cove"],["Ancient","Elm"],["Ancient","Forest"],["Ancient","Glacier"],
+  ["Ancient","Glen"],["Ancient","Grove"],["Ancient","Harvest"],["Ancient","Haven"],["Ancient","Hill"],
+  ["Ancient","Hollow"],["Ancient","Maple"],["Ancient","Meadow"],["Ancient","Mist"],["Ancient","Moon"],
+  ["Ancient","Orchard"],["Ancient","Peak"],["Ancient","Pine"],["Ancient","Pond"],["Ancient","Prairie"],
+  ["Ancient","Ridge"],["Ancient","River"],["Ancient","Spring"],["Ancient","Stone"],["Ancient","Timber"],
+  ["Ancient","Valley"],["Ancient","Willow"],["Ancient","Wood"],
+  // Arbor (15)
+  ["Arbor","Bend"],["Arbor","Cove"],["Arbor","Crossing"],["Arbor","Edge"],["Arbor","Glen"],
+  ["Arbor","Grove"],["Arbor","Haven"],["Arbor","Hill"],["Arbor","Hollow"],["Arbor","Meadow"],
+  ["Arbor","Pond"],["Arbor","Ridge"],["Arbor","Rise"],["Arbor","Spring"],["Arbor","Valley"],
+  // Autumn (31)
+  ["Autumn","Acorn"],["Autumn","Aspen"],["Autumn","Birch"],["Autumn","Cedar"],["Autumn","Cherry"],
+  ["Autumn","Cove"],["Autumn","Dove"],["Autumn","Elm"],["Autumn","Fawn"],["Autumn","Forest"],
+  ["Autumn","Fox"],["Autumn","Glen"],["Autumn","Grove"],["Autumn","Harvest"],["Autumn","Haven"],
+  ["Autumn","Hollow"],["Autumn","Leaf"],["Autumn","Maple"],["Autumn","Meadow"],["Autumn","Mist"],
+  ["Autumn","Moon"],["Autumn","Oak"],["Autumn","Orchard"],["Autumn","Pine"],["Autumn","Pond"],
+  ["Autumn","Ridge"],["Autumn","Sun"],["Autumn","Twilight"],["Autumn","Valley"],["Autumn","Willow"],
+  ["Autumn","Wood"],
+  // Birch (17)
+  ["Birch","Bank"],["Birch","Bark"],["Birch","Bend"],["Birch","Cove"],["Birch","Edge"],
+  ["Birch","Glen"],["Birch","Grove"],["Birch","Haven"],["Birch","Hill"],["Birch","Hollow"],
+  ["Birch","Leaf"],["Birch","Meadow"],["Birch","Pond"],["Birch","Ridge"],["Birch","Rise"],
+  ["Birch","Spring"],["Birch","Valley"],
+  // Black (32)
+  ["Black","Aspen"],["Black","Bend"],["Black","Birch"],["Black","Cedar"],["Black","Cove"],
+  ["Black","Crane"],["Black","Dove"],["Black","Edge"],["Black","Elm"],["Black","Forest"],
+  ["Black","Fox"],["Black","Glen"],["Black","Grove"],["Black","Haven"],["Black","Hill"],
+  ["Black","Hollow"],["Black","Ice"],["Black","Maple"],["Black","Meadow"],["Black","Mist"],
+  ["Black","Moon"],["Black","Oak"],["Black","Pine"],["Black","Pond"],["Black","Ridge"],
+  ["Black","Rise"],["Black","Spring"],["Black","Stone"],["Black","Twilight"],["Black","Valley"],
+  ["Black","Willow"],["Black","Wood"],
+  // Blooming (25)
+  ["Blooming","Arbor"],["Blooming","Aspen"],["Blooming","Basil"],["Blooming","Birch"],["Blooming","Blossom"],
+  ["Blooming","Cedar"],["Blooming","Cherry"],["Blooming","Cranberry"],["Blooming","Elm"],["Blooming","Forest"],
+  ["Blooming","Garden"],["Blooming","Glen"],["Blooming","Grove"],["Blooming","Hollow"],["Blooming","Iris"],
+  ["Blooming","Maple"],["Blooming","Meadow"],["Blooming","Oak"],["Blooming","Orchard"],["Blooming","Pine"],
+  ["Blooming","Prairie"],["Blooming","Rose"],["Blooming","Spring"],["Blooming","Valley"],["Blooming","Willow"],
+  // Blossom (16)
+  ["Blossom","Bend"],["Blossom","Cherry"],["Blossom","Cove"],["Blossom","Edge"],["Blossom","Garden"],
+  ["Blossom","Glen"],["Blossom","Grove"],["Blossom","Haven"],["Blossom","Hill"],["Blossom","Hollow"],
+  ["Blossom","Meadow"],["Blossom","Pond"],["Blossom","Ridge"],["Blossom","Rise"],["Blossom","Spring"],
+  ["Blossom","Valley"],
+  // Blue (35)
+  ["Blue","Aspen"],["Blue","Bend"],["Blue","Birch"],["Blue","Blossom"],["Blue","Cove"],
+  ["Blue","Dove"],["Blue","Feather"],["Blue","Forest"],["Blue","Fox"],["Blue","Frost"],
+  ["Blue","Glen"],["Blue","Grove"],["Blue","Haven"],["Blue","Hill"],["Blue","Hollow"],
+  ["Blue","Hue"],["Blue","Iris"],["Blue","Meadow"],["Blue","Mist"],["Blue","Oak"],
+  ["Blue","Peak"],["Blue","Pine"],["Blue","Point"],["Blue","Pond"],["Blue","Ridge"],
+  ["Blue","River"],["Blue","Rose"],["Blue","Sky"],["Blue","Sound"],["Blue","Spring"],
+  ["Blue","Stone"],["Blue","Twilight"],["Blue","Valley"],["Blue","Willow"],["Blue","Wood"],
+  // Boulder (16)
+  ["Boulder","Bend"],["Boulder","Cove"],["Boulder","Crossing"],["Boulder","Edge"],["Boulder","Forest"],
+  ["Boulder","Glen"],["Boulder","Grove"],["Boulder","Haven"],["Boulder","Hollow"],["Boulder","Meadow"],
+  ["Boulder","Peak"],["Boulder","Pond"],["Boulder","Ridge"],["Boulder","Rise"],["Boulder","Spring"],
+  ["Boulder","Valley"],
+  // Briar (15)
+  ["Briar","Bend"],["Briar","Cove"],["Briar","Edge"],["Briar","Glen"],["Briar","Grove"],
+  ["Briar","Hill"],["Briar","Hollow"],["Briar","Meadow"],["Briar","Pond"],["Briar","Ridge"],
+  ["Briar","Rise"],["Briar","Rose"],["Briar","Spring"],["Briar","Valley"],["Briar","Wood"],
+  // Cherry (17)
+  ["Cherry","Bend"],["Cherry","Cove"],["Cherry","Edge"],["Cherry","Glen"],["Cherry","Grove"],
+  ["Cherry","Haven"],["Cherry","Hill"],["Cherry","Hollow"],["Cherry","Leaf"],["Cherry","Meadow"],
+  ["Cherry","Orchard"],["Cherry","Pond"],["Cherry","Ridge"],["Cherry","Rise"],["Cherry","Row"],
+  ["Cherry","Spring"],["Cherry","Valley"],
+  // Clear (24)
+  ["Clear","Bend"],["Clear","Cove"],["Clear","Crossing"],["Clear","Edge"],["Clear","Frost"],
+  ["Clear","Glen"],["Clear","Grove"],["Clear","Haven"],["Clear","Hill"],["Clear","Hollow"],
+  ["Clear","Ice"],["Clear","Meadow"],["Clear","Mist"],["Clear","Moon"],["Clear","Peak"],
+  ["Clear","Ridge"],["Clear","River"],["Clear","Sky"],["Clear","Sound"],["Clear","Spring"],
+  ["Clear","Sun"],["Clear","Twilight"],["Clear","Valley"],["Clear","Wind"],
+  // Cozy (12)
+  ["Cozy","Bend"],["Cozy","Cove"],["Cozy","Garden"],["Cozy","Glen"],["Cozy","Haven"],
+  ["Cozy","Hill"],["Cozy","Hollow"],["Cozy","Meadow"],["Cozy","Pond"],["Cozy","Ridge"],
+  ["Cozy","Spring"],["Cozy","Valley"],
+  // Crimson (31)
+  ["Crimson","Aspen"],["Crimson","Autumn"],["Crimson","Bark"],["Crimson","Birch"],["Crimson","Cedar"],
+  ["Crimson","Cherry"],["Crimson","Cove"],["Crimson","Cranberry"],["Crimson","Elm"],["Crimson","Forest"],
+  ["Crimson","Fox"],["Crimson","Glen"],["Crimson","Grove"],["Crimson","Haven"],["Crimson","Hill"],
+  ["Crimson","Hollow"],["Crimson","Iris"],["Crimson","Maple"],["Crimson","Meadow"],["Crimson","Moon"],
+  ["Crimson","Oak"],["Crimson","Pine"],["Crimson","Pond"],["Crimson","Ridge"],["Crimson","Rose"],
+  ["Crimson","Spring"],["Crimson","Sun"],["Crimson","Tail"],["Crimson","Twilight"],["Crimson","Valley"],
+  ["Crimson","Wood"],
+  // Cross (11)
+  ["Cross","Bend"],["Cross","Crossing"],["Cross","Edge"],["Cross","Glen"],["Cross","Grove"],
+  ["Cross","Hill"],["Cross","Meadow"],["Cross","Pond"],["Cross","Ridge"],["Cross","Rise"],
+  ["Cross","Valley"],
+  // Early (6)
+  ["Early","Autumn"],["Early","Frost"],["Early","Harvest"],["Early","Mist"],["Early","Moon"],
+  ["Early","Spring"],
+  // Emerald (28)
+  ["Emerald","Aspen"],["Emerald","Bend"],["Emerald","Birch"],["Emerald","Cedar"],["Emerald","Cove"],
+  ["Emerald","Forest"],["Emerald","Garden"],["Emerald","Glen"],["Emerald","Grove"],["Emerald","Haven"],
+  ["Emerald","Hill"],["Emerald","Hollow"],["Emerald","Iris"],["Emerald","Lawn"],["Emerald","Leaf"],
+  ["Emerald","Maple"],["Emerald","Meadow"],["Emerald","Mist"],["Emerald","Oak"],["Emerald","Peak"],
+  ["Emerald","Pine"],["Emerald","Pond"],["Emerald","Ridge"],["Emerald","Spring"],["Emerald","Stone"],
+  ["Emerald","Valley"],["Emerald","Willow"],["Emerald","Wood"],
+  // Evening (20)
+  ["Evening","Bend"],["Evening","Cove"],["Evening","Frost"],["Evening","Glen"],["Evening","Grove"],
+  ["Evening","Haven"],["Evening","Hill"],["Evening","Hollow"],["Evening","Meadow"],["Evening","Mist"],
+  ["Evening","Moon"],["Evening","Pond"],["Evening","Rain"],["Evening","Ridge"],["Evening","Sky"],
+  ["Evening","Sound"],["Evening","Spring"],["Evening","Twilight"],["Evening","Valley"],["Evening","Wind"],
+  // Fallen (14)
+  ["Fallen","Acorn"],["Fallen","Aspen"],["Fallen","Bark"],["Fallen","Birch"],["Fallen","Cedar"],
+  ["Fallen","Cherry"],["Fallen","Elm"],["Fallen","Leaf"],["Fallen","Maple"],["Fallen","Pine"],
+  ["Fallen","Stone"],["Fallen","Timber"],["Fallen","Willow"],["Fallen","Wood"],
+  // Fawn (12)
+  ["Fawn","Acorn"],["Fawn","Bend"],["Fawn","Cove"],["Fawn","Glen"],["Fawn","Grove"],
+  ["Fawn","Hill"],["Fawn","Hollow"],["Fawn","Pond"],["Fawn","Ridge"],["Fawn","Spring"],
+  ["Fawn","Valley"],["Fawn","Wood"],
+  // Feather (6)
+  ["Feather","Crane"],["Feather","Dove"],["Feather","Eagle"],["Feather","Nest"],["Feather","Tail"],
+  ["Feather","Willow"],
+  // Gentle (24)
+  ["Gentle","Bend"],["Gentle","Cove"],["Gentle","Dove"],["Gentle","Edge"],["Gentle","Fawn"],
+  ["Gentle","Glen"],["Gentle","Grove"],["Gentle","Haven"],["Gentle","Hill"],["Gentle","Hollow"],
+  ["Gentle","Meadow"],["Gentle","Mist"],["Gentle","Moon"],["Gentle","Pond"],["Gentle","Rain"],
+  ["Gentle","Ridge"],["Gentle","Rise"],["Gentle","Sky"],["Gentle","Sound"],["Gentle","Spring"],
+  ["Gentle","Sun"],["Gentle","Twilight"],["Gentle","Valley"],["Gentle","Wind"],
+  // Gilded (10)
+  ["Gilded","Acorn"],["Gilded","Eagle"],["Gilded","Edge"],["Gilded","Feather"],["Gilded","Hue"],
+  ["Gilded","Leaf"],["Gilded","Maple"],["Gilded","Rose"],["Gilded","Sun"],["Gilded","Twilight"],
+  // Golden (41)
+  ["Golden","Acorn"],["Golden","Aspen"],["Golden","Autumn"],["Golden","Bend"],["Golden","Birch"],
+  ["Golden","Cedar"],["Golden","Cherry"],["Golden","Cider"],["Golden","Cove"],["Golden","Dove"],
+  ["Golden","Edge"],["Golden","Elm"],["Golden","Fawn"],["Golden","Fox"],["Golden","Glen"],
+  ["Golden","Grove"],["Golden","Harvest"],["Golden","Haven"],["Golden","Hill"],["Golden","Hollow"],
+  ["Golden","Leaf"],["Golden","Maple"],["Golden","Meadow"],["Golden","Moon"],["Golden","Oak"],
+  ["Golden","Orchard"],["Golden","Pine"],["Golden","Pond"],["Golden","Prairie"],["Golden","Ridge"],
+  ["Golden","Rise"],["Golden","River"],["Golden","Rose"],["Golden","Savannah"],["Golden","Spring"],
+  ["Golden","Stone"],["Golden","Sun"],["Golden","Twilight"],["Golden","Valley"],["Golden","Willow"],
+  ["Golden","Wood"],
+  // Grassy (13)
+  ["Grassy","Bank"],["Grassy","Bend"],["Grassy","Cove"],["Grassy","Edge"],["Grassy","Glen"],
+  ["Grassy","Hill"],["Grassy","Lawn"],["Grassy","Meadow"],["Grassy","Pond"],["Grassy","Prairie"],
+  ["Grassy","Ridge"],["Grassy","Rise"],["Grassy","Valley"],
+  // Green (30)
+  ["Green","Aspen"],["Green","Bank"],["Green","Bend"],["Green","Birch"],["Green","Cedar"],
+  ["Green","Cove"],["Green","Edge"],["Green","Elm"],["Green","Forest"],["Green","Garden"],
+  ["Green","Glen"],["Green","Grove"],["Green","Haven"],["Green","Hill"],["Green","Hollow"],
+  ["Green","Lawn"],["Green","Leaf"],["Green","Maple"],["Green","Oak"],["Green","Orchard"],
+  ["Green","Pine"],["Green","Pond"],["Green","Prairie"],["Green","Ridge"],["Green","Rise"],
+  ["Green","River"],["Green","Spring"],["Green","Valley"],["Green","Willow"],["Green","Wood"],
+  // Harvest (19)
+  ["Harvest","Acorn"],["Harvest","Autumn"],["Harvest","Cherry"],["Harvest","Cider"],["Harvest","Cove"],
+  ["Harvest","Edge"],["Harvest","Garden"],["Harvest","Grove"],["Harvest","Hill"],["Harvest","Hollow"],
+  ["Harvest","Leaf"],["Harvest","Meadow"],["Harvest","Oak"],["Harvest","Orchard"],["Harvest","Pond"],
+  ["Harvest","Ridge"],["Harvest","Spring"],["Harvest","Sun"],["Harvest","Valley"],
+  // Hazy (19)
+  ["Hazy","Bend"],["Hazy","Cove"],["Hazy","Edge"],["Hazy","Glen"],["Hazy","Grove"],
+  ["Hazy","Haven"],["Hazy","Hill"],["Hazy","Hollow"],["Hazy","Meadow"],["Hazy","Mist"],
+  ["Hazy","Moon"],["Hazy","Peak"],["Hazy","Pond"],["Hazy","Ridge"],["Hazy","Rise"],
+  ["Hazy","Spring"],["Hazy","Sun"],["Hazy","Twilight"],["Hazy","Valley"],
+  // Hidden (30)
+  ["Hidden","Acorn"],["Hidden","Bend"],["Hidden","Cove"],["Hidden","Crossing"],["Hidden","Dove"],
+  ["Hidden","Eagle"],["Hidden","Edge"],["Hidden","Forest"],["Hidden","Fox"],["Hidden","Garden"],
+  ["Hidden","Glacier"],["Hidden","Glen"],["Hidden","Grove"],["Hidden","Haven"],["Hidden","Hollow"],
+  ["Hidden","Iris"],["Hidden","Meadow"],["Hidden","Moon"],["Hidden","Nest"],["Hidden","Orchard"],
+  ["Hidden","Peak"],["Hidden","Pond"],["Hidden","Prairie"],["Hidden","Ridge"],["Hidden","Rise"],
+  ["Hidden","Rose"],["Hidden","Spring"],["Hidden","Stone"],["Hidden","Twilight"],["Hidden","Wood"],
+  // Hollow (14)
+  ["Hollow","Bend"],["Hollow","Cedar"],["Hollow","Cove"],["Hollow","Glen"],["Hollow","Hill"],
+  ["Hollow","Meadow"],["Hollow","Oak"],["Hollow","Pine"],["Hollow","Pond"],["Hollow","Ridge"],
+  ["Hollow","Rise"],["Hollow","Spring"],["Hollow","Valley"],["Hollow","Wood"],
+  // Honey (26)
+  ["Honey","Acorn"],["Honey","Bend"],["Honey","Blossom"],["Honey","Cedar"],["Honey","Cherry"],
+  ["Honey","Cove"],["Honey","Garden"],["Honey","Glen"],["Honey","Grove"],["Honey","Haven"],
+  ["Honey","Hill"],["Honey","Hollow"],["Honey","Hue"],["Honey","Maple"],["Honey","Meadow"],
+  ["Honey","Moon"],["Honey","Oak"],["Honey","Orchard"],["Honey","Pond"],["Honey","Ridge"],
+  ["Honey","Rose"],["Honey","Spring"],["Honey","Sun"],["Honey","Valley"],["Honey","Willow"],
+  ["Honey","Wood"],
+  // Ivory (13)
+  ["Ivory","Bend"],["Ivory","Crane"],["Ivory","Edge"],["Ivory","Feather"],["Ivory","Frost"],
+  ["Ivory","Glen"],["Ivory","Hollow"],["Ivory","Hue"],["Ivory","Mist"],["Ivory","Moon"],
+  ["Ivory","Rose"],["Ivory","Sky"],["Ivory","Stone"],
+  // Little (16)
+  ["Little","Acorn"],["Little","Bend"],["Little","Cove"],["Little","Crossing"],["Little","Glen"],
+  ["Little","Grove"],["Little","Haven"],["Little","Hill"],["Little","Hollow"],["Little","Meadow"],
+  ["Little","Nest"],["Little","Pond"],["Little","Ridge"],["Little","Rise"],["Little","Spring"],
+  ["Little","Valley"],
+  // Lone (15)
+  ["Lone","Aspen"],["Lone","Birch"],["Lone","Cedar"],["Lone","Eagle"],["Lone","Elm"],
+  ["Lone","Fawn"],["Lone","Hill"],["Lone","Maple"],["Lone","Peak"],["Lone","Ridge"],
+  ["Lone","Rise"],["Lone","Stone"],["Lone","Valley"],["Lone","Willow"],["Lone","Wood"],
+  // Long (11)
+  ["Long","Bend"],["Long","Cedar"],["Long","Cove"],["Long","Edge"],["Long","Meadow"],
+  ["Long","Mist"],["Long","Pine"],["Long","Ridge"],["Long","Rise"],["Long","Row"],
+  ["Long","Valley"],
+  // Lost (21)
+  ["Lost","Acorn"],["Lost","Bend"],["Lost","Eagle"],["Lost","Edge"],["Lost","Fawn"],
+  ["Lost","Forest"],["Lost","Fox"],["Lost","Glen"],["Lost","Grove"],["Lost","Haven"],
+  ["Lost","Hollow"],["Lost","Meadow"],["Lost","Nest"],["Lost","Pond"],["Lost","Ridge"],
+  ["Lost","River"],["Lost","Spring"],["Lost","Stone"],["Lost","Twilight"],["Lost","Valley"],
+  ["Lost","Wood"],
+  // Magic (19)
+  ["Magic","Acorn"],["Magic","Cove"],["Magic","Forest"],["Magic","Garden"],["Magic","Glen"],
+  ["Magic","Grove"],["Magic","Haven"],["Magic","Hollow"],["Magic","Iris"],["Magic","Mist"],
+  ["Magic","Moon"],["Magic","Pond"],["Magic","Rose"],["Magic","Spring"],["Magic","Stone"],
+  ["Magic","Sun"],["Magic","Twilight"],["Magic","Valley"],["Magic","Wood"],
+  // Maple (17)
+  ["Maple","Acorn"],["Maple","Bark"],["Maple","Bend"],["Maple","Cove"],["Maple","Crossing"],
+  ["Maple","Edge"],["Maple","Haven"],["Maple","Hill"],["Maple","Hollow"],["Maple","Meadow"],
+  ["Maple","Pond"],["Maple","Ridge"],["Maple","Rise"],["Maple","Row"],["Maple","Spring"],
+  ["Maple","Valley"],["Maple","Wood"],
+  // Merry (12)
+  ["Merry","Bend"],["Merry","Cove"],["Merry","Garden"],["Merry","Glen"],["Merry","Hill"],
+  ["Merry","Hollow"],["Merry","Meadow"],["Merry","Oak"],["Merry","Pond"],["Merry","Ridge"],
+  ["Merry","Spring"],["Merry","Valley"],
+  // Morning (21)
+  ["Morning","Bend"],["Morning","Edge"],["Morning","Frost"],["Morning","Glen"],["Morning","Grove"],
+  ["Morning","Haven"],["Morning","Hill"],["Morning","Hollow"],["Morning","Meadow"],["Morning","Mist"],
+  ["Morning","Moon"],["Morning","Peak"],["Morning","Pond"],["Morning","Rain"],["Morning","Ridge"],
+  ["Morning","Rise"],["Morning","Sky"],["Morning","Spring"],["Morning","Sun"],["Morning","Twilight"],
+  ["Morning","Valley"],
+  // Mystic (19)
+  ["Mystic","Forest"],["Mystic","Glen"],["Mystic","Grove"],["Mystic","Haven"],["Mystic","Hill"],
+  ["Mystic","Hollow"],["Mystic","Mist"],["Mystic","Moon"],["Mystic","Peak"],["Mystic","Pond"],
+  ["Mystic","Ridge"],["Mystic","Rise"],["Mystic","Sky"],["Mystic","Spring"],["Mystic","Stone"],
+  ["Mystic","Sun"],["Mystic","Twilight"],["Mystic","Valley"],["Mystic","Wood"],
+  // Noble (25)
+  ["Noble","Aspen"],["Noble","Birch"],["Noble","Cedar"],["Noble","Cove"],["Noble","Eagle"],
+  ["Noble","Elm"],["Noble","Fawn"],["Noble","Forest"],["Noble","Glen"],["Noble","Grove"],
+  ["Noble","Haven"],["Noble","Hill"],["Noble","Hollow"],["Noble","Maple"],["Noble","Meadow"],
+  ["Noble","Peak"],["Noble","Pine"],["Noble","Pond"],["Noble","Ridge"],["Noble","Rise"],
+  ["Noble","Spring"],["Noble","Stone"],["Noble","Valley"],["Noble","Willow"],["Noble","Wood"],
+  // Old (37)
+  ["Old","Arbor"],["Old","Aspen"],["Old","Bank"],["Old","Bark"],["Old","Bend"],
+  ["Old","Birch"],["Old","Cedar"],["Old","Cherry"],["Old","Cove"],["Old","Crossing"],
+  ["Old","Edge"],["Old","Elm"],["Old","Forest"],["Old","Garden"],["Old","Glacier"],
+  ["Old","Glen"],["Old","Grove"],["Old","Haven"],["Old","Hill"],["Old","Hollow"],
+  ["Old","Maple"],["Old","Meadow"],["Old","Mist"],["Old","Oak"],["Old","Peak"],
+  ["Old","Pine"],["Old","Pond"],["Old","Ridge"],["Old","Rise"],["Old","River"],
+  ["Old","Row"],["Old","Savannah"],["Old","Spring"],["Old","Stone"],["Old","Valley"],
+  ["Old","Willow"],["Old","Wood"],
+  // Pine (21)
+  ["Pine","Acorn"],["Pine","Bark"],["Pine","Bend"],["Pine","Cove"],["Pine","Crossing"],
+  ["Pine","Edge"],["Pine","Forest"],["Pine","Glen"],["Pine","Grove"],["Pine","Haven"],
+  ["Pine","Meadow"],["Pine","Peak"],["Pine","Point"],["Pine","Pond"],["Pine","Ridge"],
+  ["Pine","Rise"],["Pine","Spring"],["Pine","Stone"],["Pine","Timber"],["Pine","Valley"],
+  ["Pine","Wood"],
+  // Purple (14)
+  ["Purple","Hill"],["Purple","Hue"],["Purple","Meadow"],["Purple","Mist"],["Purple","Moon"],
+  ["Purple","Peak"],["Purple","Pond"],["Purple","Ridge"],["Purple","Rose"],["Purple","Sky"],
+  ["Purple","Spring"],["Purple","Sun"],["Purple","Twilight"],["Purple","Valley"],
+  // Quaking (3)
+  ["Quaking","Birch"],["Quaking","Leaf"],["Quaking","Pine"],
+  // Quiet (23)
+  ["Quiet","Bend"],["Quiet","Cove"],["Quiet","Eagle"],["Quiet","Edge"],["Quiet","Fawn"],
+  ["Quiet","Forest"],["Quiet","Glen"],["Quiet","Grove"],["Quiet","Haven"],["Quiet","Hill"],
+  ["Quiet","Hollow"],["Quiet","Meadow"],["Quiet","Mist"],["Quiet","Moon"],["Quiet","Ridge"],
+  ["Quiet","Rise"],["Quiet","Sound"],["Quiet","Spring"],["Quiet","Sun"],["Quiet","Twilight"],
+  ["Quiet","Valley"],["Quiet","Wind"],["Quiet","Wood"],
+  // Red (23)
+  ["Red","Acorn"],["Red","Aspen"],["Red","Autumn"],["Red","Bark"],["Red","Birch"],
+  ["Red","Cedar"],["Red","Cherry"],["Red","Crane"],["Red","Elm"],["Red","Fawn"],
+  ["Red","Fox"],["Red","Hill"],["Red","Iris"],["Red","Leaf"],["Red","Maple"],
+  ["Red","Moon"],["Red","Oak"],["Red","Ridge"],["Red","Rose"],["Red","Sky"],
+  ["Red","Sun"],["Red","Twilight"],["Red","Wood"],
+  // Rolling (9)
+  ["Rolling","Bend"],["Rolling","Hill"],["Rolling","Mist"],["Rolling","Prairie"],["Rolling","Ridge"],
+  ["Rolling","Rise"],["Rolling","River"],["Rolling","Stone"],["Rolling","Valley"],
+  // Roman (2)
+  ["Roman","Hill"],["Roman","Stone"],
+  // Rustic (24)
+  ["Rustic","Acorn"],["Rustic","Arbor"],["Rustic","Bend"],["Rustic","Birch"],["Rustic","Cedar"],
+  ["Rustic","Cove"],["Rustic","Edge"],["Rustic","Forest"],["Rustic","Garden"],["Rustic","Glen"],
+  ["Rustic","Grove"],["Rustic","Haven"],["Rustic","Hill"],["Rustic","Hollow"],["Rustic","Maple"],
+  ["Rustic","Meadow"],["Rustic","Oak"],["Rustic","Orchard"],["Rustic","Pond"],["Rustic","Ridge"],
+  ["Rustic","Row"],["Rustic","Stone"],["Rustic","Valley"],["Rustic","Wood"],
+  // Rustling (9)
+  ["Rustling","Aspen"],["Rustling","Cedar"],["Rustling","Elm"],["Rustling","Forest"],["Rustling","Leaf"],
+  ["Rustling","Maple"],["Rustling","Oak"],["Rustling","Pine"],["Rustling","Willow"],
+  // Sandy (10)
+  ["Sandy","Bank"],["Sandy","Bend"],["Sandy","Cove"],["Sandy","Crossing"],["Sandy","Edge"],
+  ["Sandy","Hill"],["Sandy","Point"],["Sandy","Pond"],["Sandy","Spring"],["Sandy","Stone"],
+  // Scenic (17)
+  ["Scenic","Bend"],["Scenic","Cove"],["Scenic","Crossing"],["Scenic","Edge"],["Scenic","Glen"],
+  ["Scenic","Grove"],["Scenic","Haven"],["Scenic","Hill"],["Scenic","Hollow"],["Scenic","Meadow"],
+  ["Scenic","Peak"],["Scenic","Point"],["Scenic","Pond"],["Scenic","Rise"],["Scenic","River"],
+  ["Scenic","Spring"],["Scenic","Valley"],
+  // Shadow (23)
+  ["Shadow","Bend"],["Shadow","Cedar"],["Shadow","Cove"],["Shadow","Edge"],["Shadow","Forest"],
+  ["Shadow","Glen"],["Shadow","Grove"],["Shadow","Haven"],["Shadow","Hill"],["Shadow","Hollow"],
+  ["Shadow","Meadow"],["Shadow","Mist"],["Shadow","Moon"],["Shadow","Oak"],["Shadow","Peak"],
+  ["Shadow","Pine"],["Shadow","Pond"],["Shadow","Ridge"],["Shadow","Rise"],["Shadow","Spring"],
+  ["Shadow","Stone"],["Shadow","Twilight"],["Shadow","Valley"],
+  // Shady (22)
+  ["Shady","Aspen"],["Shady","Cedar"],["Shady","Cove"],["Shady","Crossing"],["Shady","Edge"],
+  ["Shady","Elm"],["Shady","Forest"],["Shady","Glen"],["Shady","Grove"],["Shady","Haven"],
+  ["Shady","Hollow"],["Shady","Maple"],["Shady","Meadow"],["Shady","Pine"],["Shady","Pond"],
+  ["Shady","Ridge"],["Shady","Rise"],["Shady","Row"],["Shady","Spring"],["Shady","Valley"],
+  ["Shady","Willow"],["Shady","Wood"],
+  // Silent (21)
+  ["Silent","Bend"],["Silent","Cove"],["Silent","Crossing"],["Silent","Edge"],["Silent","Forest"],
+  ["Silent","Glen"],["Silent","Grove"],["Silent","Haven"],["Silent","Hill"],["Silent","Hollow"],
+  ["Silent","Meadow"],["Silent","Mist"],["Silent","Moon"],["Silent","Pond"],["Silent","Ridge"],
+  ["Silent","Rise"],["Silent","Spring"],["Silent","Sun"],["Silent","Twilight"],["Silent","Valley"],
+  ["Silent","Wood"],
+  // Silver (23)
+  ["Silver","Aspen"],["Silver","Birch"],["Silver","Cedar"],["Silver","Crane"],["Silver","Edge"],
+  ["Silver","Fox"],["Silver","Frost"],["Silver","Hill"],["Silver","Hue"],["Silver","Leaf"],
+  ["Silver","Mist"],["Silver","Moon"],["Silver","Oak"],["Silver","Pine"],["Silver","Pond"],
+  ["Silver","Ridge"],["Silver","Rise"],["Silver","Sky"],["Silver","Spring"],["Silver","Sun"],
+  ["Silver","Twilight"],["Silver","Willow"],["Silver","Wood"],
+  // Sleepy (16)
+  ["Sleepy","Bend"],["Sleepy","Cove"],["Sleepy","Glen"],["Sleepy","Grove"],["Sleepy","Haven"],
+  ["Sleepy","Hill"],["Sleepy","Hollow"],["Sleepy","Meadow"],["Sleepy","Moon"],["Sleepy","Ridge"],
+  ["Sleepy","Rise"],["Sleepy","Sound"],["Sleepy","Spring"],["Sleepy","Sun"],["Sleepy","Valley"],
+  ["Sleepy","Willow"],
+  // Soaring (6)
+  ["Soaring","Eagle"],["Soaring","Hill"],["Soaring","Peak"],["Soaring","Pine"],["Soaring","Ridge"],
+  ["Soaring","Rise"],
+  // Spring (24)
+  ["Spring","Birch"],["Spring","Blossom"],["Spring","Cedar"],["Spring","Cherry"],["Spring","Cove"],
+  ["Spring","Forest"],["Spring","Glen"],["Spring","Grove"],["Spring","Hill"],["Spring","Hollow"],
+  ["Spring","Iris"],["Spring","Maple"],["Spring","Meadow"],["Spring","Mist"],["Spring","Orchard"],
+  ["Spring","Pond"],["Spring","Rain"],["Spring","Ridge"],["Spring","Rise"],["Spring","River"],
+  ["Spring","Sun"],["Spring","Valley"],["Spring","Willow"],["Spring","Wood"],
+  // Stone (19)
+  ["Stone","Bank"],["Stone","Bend"],["Stone","Cove"],["Stone","Crossing"],["Stone","Edge"],
+  ["Stone","Garden"],["Stone","Glen"],["Stone","Grove"],["Stone","Haven"],["Stone","Hill"],
+  ["Stone","Hollow"],["Stone","Meadow"],["Stone","Peak"],["Stone","Pond"],["Stone","Rise"],
+  ["Stone","River"],["Stone","Spring"],["Stone","Valley"],["Stone","Wood"],
+  // Summer (34)
+  ["Summer","Aspen"],["Summer","Bend"],["Summer","Birch"],["Summer","Blossom"],["Summer","Cherry"],
+  ["Summer","Cove"],["Summer","Crane"],["Summer","Edge"],["Summer","Forest"],["Summer","Garden"],
+  ["Summer","Glen"],["Summer","Grove"],["Summer","Haven"],["Summer","Hill"],["Summer","Hollow"],
+  ["Summer","Iris"],["Summer","Leaf"],["Summer","Maple"],["Summer","Meadow"],["Summer","Mist"],
+  ["Summer","Moon"],["Summer","Oak"],["Summer","Orchard"],["Summer","Peak"],["Summer","Pine"],
+  ["Summer","Pond"],["Summer","Rose"],["Summer","Sky"],["Summer","Spring"],["Summer","Sun"],
+  ["Summer","Twilight"],["Summer","Valley"],["Summer","Wind"],["Summer","Wood"],
+  // Sunny (17)
+  ["Sunny","Bend"],["Sunny","Cove"],["Sunny","Edge"],["Sunny","Garden"],["Sunny","Glen"],
+  ["Sunny","Grove"],["Sunny","Haven"],["Sunny","Hill"],["Sunny","Hollow"],["Sunny","Meadow"],
+  ["Sunny","Peak"],["Sunny","Pine"],["Sunny","Pond"],["Sunny","Ridge"],["Sunny","Rise"],
+  ["Sunny","Sky"],["Sunny","Valley"],
+  // Superior (5)
+  ["Superior","Hill"],["Superior","Maple"],["Superior","Pine"],["Superior","Ridge"],["Superior","Stone"],
+  // Sweet (23)
+  ["Sweet","Acorn"],["Sweet","Basil"],["Sweet","Bend"],["Sweet","Birch"],["Sweet","Blossom"],
+  ["Sweet","Cedar"],["Sweet","Cherry"],["Sweet","Cider"],["Sweet","Cove"],["Sweet","Garden"],
+  ["Sweet","Glen"],["Sweet","Grove"],["Sweet","Haven"],["Sweet","Hill"],["Sweet","Hollow"],
+  ["Sweet","Maple"],["Sweet","Meadow"],["Sweet","Pond"],["Sweet","Rose"],["Sweet","Spring"],
+  ["Sweet","Sun"],["Sweet","Valley"],["Sweet","Wood"],
+  // Tawny (14)
+  ["Tawny","Aspen"],["Tawny","Birch"],["Tawny","Cedar"],["Tawny","Crane"],["Tawny","Dove"],
+  ["Tawny","Eagle"],["Tawny","Elm"],["Tawny","Fawn"],["Tawny","Fox"],["Tawny","Leaf"],
+  ["Tawny","Maple"],["Tawny","Oak"],["Tawny","Pine"],["Tawny","Wood"],
+  // Turning (7)
+  ["Turning","Bend"],["Turning","Crossing"],["Turning","Edge"],["Turning","Leaf"],["Turning","Maple"],
+  ["Turning","Point"],["Turning","Stone"],
+  // Velvet (12)
+  ["Velvet","Aspen"],["Velvet","Dove"],["Velvet","Edge"],["Velvet","Fawn"],["Velvet","Feather"],
+  ["Velvet","Hue"],["Velvet","Iris"],["Velvet","Leaf"],["Velvet","Meadow"],["Velvet","Rose"],
+  ["Velvet","Sky"],["Velvet","Twilight"],
+  // White (26)
+  ["White","Aspen"],["White","Bark"],["White","Birch"],["White","Cherry"],["White","Cove"],
+  ["White","Crane"],["White","Dove"],["White","Eagle"],["White","Edge"],["White","Elm"],
+  ["White","Feather"],["White","Frost"],["White","Glacier"],["White","Haven"],["White","Hill"],
+  ["White","Hollow"],["White","Ice"],["White","Iris"],["White","Maple"],["White","Meadow"],
+  ["White","Mist"],["White","Moon"],["White","Oak"],["White","Pine"],["White","Rose"],
+  ["White","Stone"],
+  // Wild (29)
+  ["Wild","Birch"],["Wild","Blossom"],["Wild","Cedar"],["Wild","Cherry"],["Wild","Cove"],
+  ["Wild","Crane"],["Wild","Deer"],["Wild","Dove"],["Wild","Eagle"],["Wild","Edge"],
+  ["Wild","Forest"],["Wild","Fox"],["Wild","Garden"],["Wild","Glen"],["Wild","Grove"],
+  ["Wild","Haven"],["Wild","Hill"],["Wild","Hollow"],["Wild","Iris"],["Wild","Meadow"],
+  ["Wild","Oak"],["Wild","Pine"],["Wild","Ridge"],["Wild","River"],["Wild","Rose"],
+  ["Wild","Sky"],["Wild","Sun"],["Wild","Wind"],["Wild","Wood"],
+  // Windy (16)
+  ["Windy","Bend"],["Windy","Cove"],["Windy","Crossing"],["Windy","Edge"],["Windy","Glen"],
+  ["Windy","Grove"],["Windy","Hill"],["Windy","Hollow"],["Windy","Meadow"],["Windy","Pine"],
+  ["Windy","Point"],["Windy","Pond"],["Windy","Prairie"],["Windy","Ridge"],["Windy","Rise"],
+  ["Windy","Valley"],
+  // Winter (31)
+  ["Winter","Aspen"],["Winter","Birch"],["Winter","Cedar"],["Winter","Cove"],["Winter","Deer"],
+  ["Winter","Elm"],["Winter","Forest"],["Winter","Fox"],["Winter","Glen"],["Winter","Grove"],
+  ["Winter","Haven"],["Winter","Hill"],["Winter","Hollow"],["Winter","Ice"],["Winter","Maple"],
+  ["Winter","Meadow"],["Winter","Mist"],["Winter","Moon"],["Winter","Oak"],["Winter","Peak"],
+  ["Winter","Pine"],["Winter","Pond"],["Winter","Ridge"],["Winter","Rose"],["Winter","Sky"],
+  ["Winter","Stone"],["Winter","Sun"],["Winter","Twilight"],["Winter","Valley"],["Winter","Wind"],
+  ["Winter","Wood"]
+];
+
+const STREET_TYPES = ["Boulevard","Circle","Court","Drive","Lane","Parkway","Pass","Place","Ridge","Road","Run","Street","Trail","Way"];
+const QUESTIONS_PER_ROUND = 15;
+const REAL_PROBABILITY = 0.5;
+const STREAK_BIAS_THRESHOLD = 3;     // streak length that triggers the bias
+const STREAK_BIAS_PROBABILITY = 0.75; // probability of the OPPOSITE outcome once biased
+
+const REAL_STREETS = REAL_DATA.map(([adj, noun, type]) => ({ adj, noun, type, isReal: true }));
+const REAL_KEYS = new Set(REAL_STREETS.map(s => `${s.adj}|${s.noun}`));
+const REAL_ADJ_TYPE = new Set(REAL_STREETS.map(s => `${s.adj}|${s.type}`));
+const REAL_NOUN_TYPE = new Set(REAL_STREETS.map(s => `${s.noun}|${s.type}`));
+const HARD_FAKE_STREETS = HARD_FAKE_PAIRS
+  .filter(([adj, noun]) => !REAL_KEYS.has(`${adj}|${noun}`))
+  .map(([adj, noun]) => ({ adj, noun, isReal: false }));
+const ALL_ADJ = [...new Set(REAL_DATA.map(d => d[0]))];
+const ALL_NOUN = [...new Set(REAL_DATA.map(d => d[1]))];
+
+function shuffle(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+// Persistent across rounds in session
+let mode = 'hard';
+let pendingMode = 'hard'; // selected on start/end screen, applied when round begins
+let realPool = shuffle(REAL_STREETS);
+let hardFakePool = shuffle(HARD_FAKE_STREETS);
+
+// Round-scoped state
+let roundUsed = new Set();
+let questionNum = 0;
+let roundNum = 0;
+let score = 0;
+let currentStreet = null;
+let history = [];
+let reviewing = false;
+let reviewSource = null;
+let streakLen = 0;
+let streakRealness = null;
+
+// Session totals
+let sessionCorrect = 0;
+let sessionTotal = 0;
+
+function keyOf(s) { return `${s.adj}|${s.noun}`; }
+
+let mapInstance = null;
+let mapStreets = null;
+let mapStreetsPromise = null;
+let streetLayer = null;
+
+function loadStreetsData() {
+  if (!mapStreetsPromise) {
+    mapStreetsPromise = fetch('streets.json')
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('streets.json HTTP ' + r.status)))
+      .then(data => { mapStreets = data; return data; })
+      .catch(err => { console.error('Failed to load streets.json', err); mapStreetsPromise = null; throw err; });
+  }
+  return mapStreetsPromise;
+}
+
+async function showMapForStreet(fullName) {
+  if (typeof L === 'undefined') return; // Leaflet not loaded yet
+  let data;
+  try { data = await loadStreetsData(); } catch { return; }
+  const entry = data[fullName.toLowerCase()];
+  if (!entry) return;
+  const mapEl = document.getElementById('map');
+  mapEl.classList.remove('hidden');
+  if (!mapInstance) {
+    mapInstance = L.map('map', { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(mapInstance);
+  }
+  if (streetLayer) { streetLayer.remove(); streetLayer = null; }
+  const polylines = entry.lines.map(line =>
+    L.polyline(line.map(([lon, lat]) => [lat, lon]), { color: '#e53935', weight: 5, opacity: 0.95 })
+  );
+  streetLayer = L.layerGroup(polylines).addTo(mapInstance);
+  const [w, s, e, n] = entry.bbox;
+  mapInstance.invalidateSize();
+  mapInstance.fitBounds([[s, w], [n, e]], { padding: [30, 30], maxZoom: 17 });
+}
+
+function hideMap() {
+  document.getElementById('map').classList.add('hidden');
+  if (streetLayer) { streetLayer.remove(); streetLayer = null; }
+}
+
+function drawReal() {
+  while (realPool.length > 0) {
+    const item = realPool.shift();
+    if (!roundUsed.has(keyOf(item))) return item;
+  }
+  const remaining = REAL_STREETS.filter(s => !roundUsed.has(keyOf(s)));
+  if (remaining.length === 0) return null;
+  realPool = shuffle(remaining);
+  return realPool.shift();
+}
+
+function drawHardFake() {
+  while (hardFakePool.length > 0) {
+    const item = hardFakePool.shift();
+    if (!roundUsed.has(keyOf(item))) return item;
+  }
+  const remaining = HARD_FAKE_STREETS.filter(s => !roundUsed.has(keyOf(s)));
+  if (remaining.length === 0) return null;
+  hardFakePool = shuffle(remaining);
+  return hardFakePool.shift();
+}
+
+function drawEasyFake() {
+  // Pure random combo from source columns; reject if it shares 2/3 words with any real street
+  // (adj+noun, adj+type, or noun+type), or if already used this round.
+  for (let i = 0; i < 5000; i++) {
+    const adj = ALL_ADJ[Math.floor(Math.random() * ALL_ADJ.length)];
+    const noun = ALL_NOUN[Math.floor(Math.random() * ALL_NOUN.length)];
+    const type = STREET_TYPES[Math.floor(Math.random() * STREET_TYPES.length)];
+    const key = `${adj}|${noun}`;
+    if (REAL_KEYS.has(key)) continue;
+    if (REAL_ADJ_TYPE.has(`${adj}|${type}`)) continue;
+    if (REAL_NOUN_TYPE.has(`${noun}|${type}`)) continue;
+    if (roundUsed.has(key)) continue;
+    return { adj, noun, type, isReal: false };
+  }
+  return null;
+}
+
+function drawFake() {
+  return mode === 'easy' ? drawEasyFake() : drawHardFake();
+}
+
+function drawNext() {
+  let probReal = REAL_PROBABILITY;
+  if (streakLen >= STREAK_BIAS_THRESHOLD && streakRealness !== null) {
+    probReal = streakRealness ? (1 - STREAK_BIAS_PROBABILITY) : STREAK_BIAS_PROBABILITY;
+  }
+  const wantReal = Math.random() < probReal;
+  let chosen = wantReal ? drawReal() : drawFake();
+  if (!chosen) chosen = wantReal ? drawFake() : drawReal();
+  return chosen;
+}
+
+function showStreet() {
+  hideMap();
+  const s = drawNext();
+  // Reals keep their actual type; easy-mode fakes carry a pre-vetted type; hard-mode fakes get a random type at play time
+  const type = s.type ?? STREET_TYPES[Math.floor(Math.random() * STREET_TYPES.length)];
+  currentStreet = {
+    isReal: s.isReal,
+    full: `${s.adj} ${s.noun} ${type}`,
+    key: keyOf(s)
+  };
+  roundUsed.add(currentStreet.key);
+  if (streakRealness === s.isReal) {
+    streakLen++;
+  } else {
+    streakLen = 1;
+    streakRealness = s.isReal;
+  }
+  document.getElementById('street-name').textContent = currentStreet.full;
+  const cardEl = document.getElementById('street-card');
+  cardEl.classList.remove('correct', 'wrong');
+  document.getElementById('verdict').classList.add('hidden');
+  document.getElementById('answer-buttons').classList.remove('hidden');
+  document.getElementById('next-btn').classList.add('hidden');
+}
+
+function answer(guess) {
+  const correct = guess === currentStreet.isReal;
+  if (correct) score++;
+  sessionTotal++;
+  if (correct) sessionCorrect++;
+
+  const cardEl = document.getElementById('street-card');
+  const verdictEl = document.getElementById('verdict');
+  cardEl.classList.add(correct ? 'correct' : 'wrong');
+  const truth = currentStreet.isReal ? 'real' : 'fake';
+  verdictEl.textContent = correct ? `Correct: it's ${truth}.` : `Wrong: it's ${truth}.`;
+  verdictEl.classList.remove('hidden');
+
+  const box = document.getElementById(`progress-${questionNum}`);
+  if (box) {
+    box.classList.add(correct ? 'correct' : 'wrong');
+    box.querySelector('.pb-mark').textContent = correct ? '✓' : '✗';
+    box.querySelector('.pb-truth').textContent = currentStreet.isReal ? 'R' : 'F';
+  }
+
+  history[questionNum] = {
+    full: currentStreet.full,
+    isReal: currentStreet.isReal,
+    correct
+  };
+
+  document.getElementById('answer-buttons').classList.add('hidden');
+  document.getElementById('next-btn').classList.remove('hidden');
+
+  if (!correct && currentStreet.isReal) {
+    showMapForStreet(currentStreet.full);
+  }
+}
+
+function reviewQuestion(idx) {
+  const h = history[idx];
+  if (!h) return;
+  if (!reviewing) {
+    const onEndScreen = !document.getElementById('end-screen').classList.contains('hidden');
+    reviewSource = onEndScreen ? 'end' : 'game';
+    if (onEndScreen) {
+      document.getElementById('end-screen').classList.add('hidden');
+      document.getElementById('game-screen').classList.remove('hidden');
+    }
+  }
+  reviewing = true;
+  document.querySelectorAll('.progress-box').forEach(b => b.classList.remove('viewing'));
+  const target = document.getElementById(`progress-${idx}`);
+  if (target) target.classList.add('viewing');
+  document.getElementById('street-name').textContent = h.full;
+  const cardEl = document.getElementById('street-card');
+  cardEl.classList.remove('correct', 'wrong');
+  cardEl.classList.add(h.correct ? 'correct' : 'wrong');
+  const verdictEl = document.getElementById('verdict');
+  const truth = h.isReal ? 'real' : 'fake';
+  verdictEl.textContent = h.correct ? `Correct: it's ${truth}.` : `Wrong: it's ${truth}.`;
+  verdictEl.classList.remove('hidden');
+  document.getElementById('answer-buttons').classList.add('hidden');
+  document.getElementById('next-btn').classList.add('hidden');
+  document.getElementById('resume-btn').classList.remove('hidden');
+
+  if (h.isReal) {
+    showMapForStreet(h.full);
+  } else {
+    hideMap();
+  }
+}
+
+function resumeQuestion() {
+  reviewing = false;
+  document.querySelectorAll('.progress-box').forEach(b => b.classList.remove('viewing'));
+  document.getElementById('resume-btn').classList.add('hidden');
+  if (reviewSource === 'end') {
+    // Came from end screen — return there
+    document.getElementById('game-screen').classList.add('hidden');
+    document.getElementById('end-screen').classList.remove('hidden');
+    reviewSource = null;
+    return;
+  }
+  reviewSource = null;
+  if (history[questionNum]) {
+    // Current question was already answered — advance to next unanswered (or end)
+    nextQuestion();
+  } else {
+    // Current question still unanswered — restore the answering view
+    hideMap();
+    const cardEl = document.getElementById('street-card');
+    const verdictEl = document.getElementById('verdict');
+    document.getElementById('street-name').textContent = currentStreet.full;
+    cardEl.classList.remove('correct', 'wrong');
+    verdictEl.classList.add('hidden');
+    document.getElementById('answer-buttons').classList.remove('hidden');
+  }
+}
+
+function nextQuestion() {
+  questionNum++;
+  if (questionNum >= QUESTIONS_PER_ROUND) {
+    endRound();
+  } else {
+    showStreet();
+  }
+}
+
+function endRound() {
+  hideMap();
+  document.getElementById('game-screen').classList.add('hidden');
+  document.getElementById('end-screen').classList.remove('hidden');
+  document.getElementById('final-score').textContent = score;
+  if (roundNum > 1) {
+    document.getElementById('session-totals').textContent =
+      `Session total: ${sessionCorrect}/${sessionTotal} across ${roundNum} rounds`;
+  } else {
+    document.getElementById('session-totals').textContent = '';
+  }
+  // Sync end-screen mode pills to whatever was just played, as a starting point
+  pendingMode = mode;
+  syncPills('end-pills', pendingMode);
+}
+
+function startGame() {
+  mode = pendingMode;
+  roundNum = 1;
+  score = 0;
+  questionNum = 0;
+  roundUsed = new Set();
+  history = [];
+  reviewing = false;
+  streakLen = 0;
+  streakRealness = null;
+  document.getElementById('resume-btn').classList.add('hidden');
+  renderProgress();
+  updateSubtitle();
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('end-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+  showStreet();
+}
+
+function playAgain() {
+  mode = pendingMode;
+  roundNum++;
+  score = 0;
+  questionNum = 0;
+  roundUsed = new Set();
+  history = [];
+  reviewing = false;
+  streakLen = 0;
+  streakRealness = null;
+  document.getElementById('resume-btn').classList.add('hidden');
+  renderProgress();
+  updateSubtitle();
+  document.getElementById('end-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+  showStreet();
+}
+
+function renderProgress() {
+  const container = document.getElementById('progress');
+  container.classList.remove('hidden');
+  container.innerHTML = '';
+  for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+    const box = document.createElement('div');
+    box.className = 'progress-box';
+    box.id = `progress-${i}`;
+    box.innerHTML = '<span class="pb-truth">&nbsp;</span><span class="pb-mark">&nbsp;</span>';
+    box.addEventListener('click', () => reviewQuestion(i));
+    container.appendChild(box);
+  }
+}
+
+function updateSubtitle() {
+  const prefix = mode === 'easy' ? 'Easier mode • ' : '';
+  document.getElementById('subtitle').textContent =
+    `${prefix}Is this an actual street in Verona, WI?`;
+}
+
+function syncPills(containerId, activeMode) {
+  document.querySelectorAll(`#${containerId} .mode-pill`).forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === activeMode);
+  });
+}
+
+function wirePills(containerId) {
+  document.querySelectorAll(`#${containerId} .mode-pill`).forEach(btn => {
+    btn.addEventListener('click', () => {
+      pendingMode = btn.dataset.mode;
+      syncPills(containerId, pendingMode);
+    });
+  });
+}
+
+function openAbout() { document.getElementById('about-modal').classList.remove('hidden'); }
+function closeAbout() { document.getElementById('about-modal').classList.add('hidden'); }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeAbout();
+});
+
+// Init
+document.getElementById('final-total').textContent = QUESTIONS_PER_ROUND;
+wirePills('start-pills');
+wirePills('end-pills');
+</script>
+</body>
+</html>
