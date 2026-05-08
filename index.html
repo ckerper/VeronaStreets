@@ -869,7 +869,14 @@ function showStreet() {
   hideMap();
   const s = drawNext();
   // Reals keep their actual type; easy-mode fakes carry a pre-vetted type; hard-mode fakes get a random type at play time
-  const type = s.type ?? STREET_TYPES[Math.floor(Math.random() * STREET_TYPES.length)];
+  let type;
+  if (s.type != null) {
+    type = s.type;
+  } else {
+    // Hard-mode fake: avoid picking a type that duplicates the adjective or noun (e.g., "Wild Ridge Ridge")
+    const candidates = STREET_TYPES.filter(t => t !== s.adj && t !== s.noun);
+    type = candidates[Math.floor(Math.random() * candidates.length)];
+  }
   currentStreet = {
     isReal: s.isReal,
     full: `${s.adj} ${s.noun} ${type}`,
